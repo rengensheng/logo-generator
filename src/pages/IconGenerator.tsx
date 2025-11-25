@@ -4,6 +4,7 @@ import * as LucideIcons from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { Trash2, MoveUp, MoveDown, Plus } from 'lucide-react';
 
 interface CanvasConfig {
   backgroundColor: string;
@@ -18,7 +19,19 @@ interface CanvasConfig {
   size: number;
 }
 
-interface IconConfig {
+interface IconItem {
+  id: string;
+  source: 'iconify' | 'lucide';
+  name: string;
+  color: string;
+  size: number;
+  multiColor: boolean;
+  x: number; // 位置 X (百分比 0-100)
+  y: number; // 位置 Y (百分比 0-100)
+  rotation: number; // 旋转角度
+}
+
+interface TempIconConfig {
   source: 'iconify' | 'lucide';
   name: string;
   color: string;
@@ -48,11 +61,30 @@ export default function IconGenerator() {
     size: 256,
   });
 
-  const [iconConfig, setIconConfig] = useState<IconConfig>({
+  // 画布上的图标列表
+  const [icons, setIcons] = useState<IconItem[]>([
+    {
+      id: 'default-icon',
+      source: 'lucide',
+      name: 'Heart',
+      color: '#ff0000',
+      size: 128,
+      multiColor: false,
+      x: 50,
+      y: 50,
+      rotation: 0,
+    }
+  ]);
+
+  // 当前选中的图标 ID
+  const [selectedIconId, setSelectedIconId] = useState<string | null>('default-icon');
+
+  // 临时配置(用于添加新图标)
+  const [tempIconConfig, setTempIconConfig] = useState<TempIconConfig>({
     source: 'lucide',
     name: 'Heart',
     color: '#ff0000',
-    size: 128,
+    size: 64,
     multiColor: false,
   });
 
@@ -68,6 +100,57 @@ export default function IconGenerator() {
     name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  // 添加图标到画布
+  const addIconToCanvas = () => {
+    const newIcon: IconItem = {
+      id: `icon-${Date.now()}`,
+      ...tempIconConfig,
+      x: 50,
+      y: 50,
+      rotation: 0,
+    };
+    setIcons([...icons, newIcon]);
+    setSelectedIconId(newIcon.id);
+  };
+
+  // 删除图标
+  const deleteIcon = (id: string) => {
+    setIcons(icons.filter(icon => icon.id !== id));
+    if (selectedIconId === id) {
+      setSelectedIconId(null);
+    }
+  };
+
+  // 上移图标层级
+  const moveIconUp = (id: string) => {
+    const index = icons.findIndex(icon => icon.id === id);
+    if (index < icons.length - 1) {
+      const newIcons = [...icons];
+      [newIcons[index], newIcons[index + 1]] = [newIcons[index + 1], newIcons[index]];
+      setIcons(newIcons);
+    }
+  };
+
+  // 下移图标层级
+  const moveIconDown = (id: string) => {
+    const index = icons.findIndex(icon => icon.id === id);
+    if (index > 0) {
+      const newIcons = [...icons];
+      [newIcons[index], newIcons[index - 1]] = [newIcons[index - 1], newIcons[index]];
+      setIcons(newIcons);
+    }
+  };
+
+  // 更新选中的图标
+  const updateSelectedIcon = (updates: Partial<IconItem>) => {
+    if (!selectedIconId) return;
+    setIcons(icons.map(icon =>
+      icon.id === selectedIconId ? { ...icon, ...updates } : icon
+    ));
+  };
+
+  const selectedIcon = icons.find(icon => icon.id === selectedIconId);
+
   const exportToPNG = async () => {
     if (canvasRef.current) {
       try {
@@ -77,7 +160,7 @@ export default function IconGenerator() {
         });
 
         const link = document.createElement('a');
-        link.download = `icon-${Date.now()}.png`;
+        link.download = `logo-${Date.now()}.png`;
         link.href = dataUrl;
         link.click();
       } catch (err) {
@@ -86,25 +169,25 @@ export default function IconGenerator() {
     }
   };
 
-  const renderIcon = () => {
-    if (iconConfig.source === 'iconify') {
+  const renderIconComponent = (icon: IconItem) => {
+    if (icon.source === 'iconify') {
       return (
         <Icon
-          icon={iconConfig.name}
+          icon={icon.name}
           style={{
-            color: iconConfig.multiColor ? undefined : iconConfig.color,
-            fontSize: iconConfig.size,
+            color: icon.multiColor ? undefined : icon.color,
+            fontSize: icon.size,
           }}
         />
       );
     } else {
-      const LucideIcon = LucideIcons[iconConfig.name as keyof typeof LucideIcons] as any;
+      const LucideIcon = LucideIcons[icon.name as keyof typeof LucideIcons] as any;
       if (!LucideIcon) return null;
 
       return (
         <LucideIcon
-          size={iconConfig.size}
-          color={iconConfig.color}
+          size={icon.size}
+          color={icon.color}
           strokeWidth={2}
         />
       );
@@ -121,24 +204,24 @@ export default function IconGenerator() {
         <h1 className="text-3xl font-bold text-gray-900 mb-8">图标生成器</h1>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* 左侧：图标选择 */}
-          <div className="lg:col-span-1 space-y-6">
+          {/* 左侧：图标选择和添加 */}
+          <div className="lg:col-span-1">
             <div className="bg-white rounded-lg shadow p-6">
-              <h2 className="text-xl font-semibold mb-4">图标选择</h2>
+              <h2 className="text-xl font-semibold mb-4">添加图标</h2>
 
               {/* 图标源选择 */}
               <div className="mb-4">
                 <Label>图标来源</Label>
                 <div className="flex gap-2 mt-2">
                   <Button
-                    variant={iconConfig.source === 'lucide' ? 'primary' : 'secondary'}
-                    onClick={() => setIconConfig({ ...iconConfig, source: 'lucide', name: 'Heart' })}
+                    variant={tempIconConfig.source === 'lucide' ? 'primary' : 'secondary'}
+                    onClick={() => setTempIconConfig({ ...tempIconConfig, source: 'lucide', name: 'Heart' })}
                   >
                     Lucide
                   </Button>
                   <Button
-                    variant={iconConfig.source === 'iconify' ? 'primary' : 'secondary'}
-                    onClick={() => setIconConfig({ ...iconConfig, source: 'iconify', name: 'mdi:heart' })}
+                    variant={tempIconConfig.source === 'iconify' ? 'primary' : 'secondary'}
+                    onClick={() => setTempIconConfig({ ...tempIconConfig, source: 'iconify', name: 'mdi:heart' })}
                   >
                     Iconify
                   </Button>
@@ -146,7 +229,7 @@ export default function IconGenerator() {
               </div>
 
               {/* Lucide 图标搜索 */}
-              {iconConfig.source === 'lucide' && (
+              {tempIconConfig.source === 'lucide' && (
                 <div className="mb-4">
                   <Label htmlFor="lucide-search">搜索图标</Label>
                   <Input
@@ -162,22 +245,29 @@ export default function IconGenerator() {
                       return (
                         <button
                           key={name}
-                          onClick={() => setIconConfig({ ...iconConfig, name })}
+                          onClick={() => {
+                            setTempIconConfig({ ...tempIconConfig, name });
+                          }}
+                          onDoubleClick={() => {
+                            setTempIconConfig({ ...tempIconConfig, name });
+                            addIconToCanvas();
+                          }}
                           className={`p-3 rounded hover:bg-gray-100 flex items-center justify-center ${
-                            iconConfig.name === name ? 'bg-blue-100 ring-2 ring-blue-500' : ''
+                            tempIconConfig.name === name ? 'bg-blue-100 ring-2 ring-blue-500' : ''
                           }`}
-                          title={name}
+                          title={`${name} (双击添加)`}
                         >
                           <IconComponent size={24} />
                         </button>
                       );
                     })}
                   </div>
+                  <p className="text-xs text-gray-500 mt-2">💡 单击选择图标,双击添加到画布</p>
                 </div>
               )}
 
               {/* Iconify 图标搜索 */}
-              {iconConfig.source === 'iconify' && (
+              {tempIconConfig.source === 'iconify' && (
                 <div className="mb-4">
                   <Label htmlFor="iconify-search">Iconify 图标名称</Label>
                   <Input
@@ -188,7 +278,7 @@ export default function IconGenerator() {
                     onChange={(e) => {
                       setIconifySearch(e.target.value);
                       if (e.target.value) {
-                        setIconConfig({ ...iconConfig, name: e.target.value });
+                        setTempIconConfig({ ...tempIconConfig, name: e.target.value });
                       }
                     }}
                   />
@@ -197,63 +287,64 @@ export default function IconGenerator() {
                   </p>
                 </div>
               )}
-            </div>
 
-            {/* 图标配置 */}
-            <div className="bg-white rounded-lg shadow p-6">
-              <h2 className="text-xl font-semibold mb-4">图标配置</h2>
-
-              <div className="space-y-4">
+              {/* 基础配置 */}
+              <div className="space-y-4 mb-4">
                 <div>
-                  <Label htmlFor="icon-size">图标大小: {iconConfig.size}px</Label>
+                  <Label htmlFor="temp-icon-size">初始大小: {tempIconConfig.size}px</Label>
                   <input
-                    id="icon-size"
+                    id="temp-icon-size"
                     type="range"
                     min="32"
                     max="200"
-                    value={iconConfig.size}
-                    onChange={(e) => setIconConfig({ ...iconConfig, size: parseInt(e.target.value) })}
+                    value={tempIconConfig.size}
+                    onChange={(e) => setTempIconConfig({ ...tempIconConfig, size: parseInt(e.target.value) })}
                     className="w-full"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <Label htmlFor="icon-color">图标颜色</Label>
+                    <Label htmlFor="temp-icon-color">初始颜色</Label>
                     <label className="flex items-center gap-2">
                       <input
                         type="checkbox"
-                        checked={iconConfig.multiColor}
-                        onChange={(e) => setIconConfig({ ...iconConfig, multiColor: e.target.checked })}
+                        checked={tempIconConfig.multiColor}
+                        onChange={(e) => setTempIconConfig({ ...tempIconConfig, multiColor: e.target.checked })}
                         className="rounded"
                       />
                       <span className="text-sm">多色</span>
                     </label>
                   </div>
-                  {!iconConfig.multiColor && (
+                  {!tempIconConfig.multiColor && (
                     <div className="flex gap-2">
                       <input
-                        id="icon-color"
+                        id="temp-icon-color"
                         type="color"
-                        value={iconConfig.color}
-                        onChange={(e) => setIconConfig({ ...iconConfig, color: e.target.value })}
+                        value={tempIconConfig.color}
+                        onChange={(e) => setTempIconConfig({ ...tempIconConfig, color: e.target.value })}
                         className="h-10 w-20"
                       />
                       <Input
                         type="text"
-                        value={iconConfig.color}
-                        onChange={(e) => setIconConfig({ ...iconConfig, color: e.target.value })}
+                        value={tempIconConfig.color}
+                        onChange={(e) => setTempIconConfig({ ...tempIconConfig, color: e.target.value })}
                         className="flex-1"
                       />
                     </div>
                   )}
                 </div>
               </div>
+
+              <Button onClick={addIconToCanvas} variant="primary" className="w-full">
+                <Plus size={16} className="mr-2" />
+                添加到画布
+              </Button>
             </div>
           </div>
 
-          {/* 中间：预览画布 */}
-          <div className="lg:col-span-1">
+          {/* 中间：预览画布 + 图标列表 */}
+          <div className="lg:col-span-1 space-y-6">
             <div className="bg-white rounded-lg shadow p-6">
               <h2 className="text-xl font-semibold mb-4">预览</h2>
               <div className="flex items-center justify-center bg-gray-100 rounded-lg p-8">
@@ -265,25 +356,214 @@ export default function IconGenerator() {
                     backgroundColor: canvasConfig.backgroundColor,
                     borderRadius: canvasConfig.borderRadius,
                     boxShadow: shadowStyle,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    position: 'relative',
+                    overflow: 'hidden',
                   }}
                 >
-                  {renderIcon()}
+                  {icons.map((icon) => (
+                    <div
+                      key={icon.id}
+                      onClick={() => setSelectedIconId(icon.id)}
+                      style={{
+                        position: 'absolute',
+                        left: `${icon.x}%`,
+                        top: `${icon.y}%`,
+                        transform: `translate(-50%, -50%) rotate(${icon.rotation}deg)`,
+                        cursor: 'pointer',
+                        outline: selectedIconId === icon.id ? '2px dashed rgba(59, 130, 246, 0.5)' : 'none',
+                        outlineOffset: '4px',
+                      }}
+                    >
+                      {renderIconComponent(icon)}
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              <div className="mt-6">
+              <div className="mt-6 space-y-2">
                 <Button onClick={exportToPNG} variant="primary" className="w-full">
                   导出为 PNG
                 </Button>
+                {icons.length > 0 && (
+                  <Button
+                    onClick={() => {
+                      setIcons([]);
+                      setSelectedIconId(null);
+                    }}
+                    variant="secondary"
+                    className="w-full"
+                  >
+                    清空画布
+                  </Button>
+                )}
               </div>
+            </div>
+
+            {/* 图标列表 */}
+            <div className="bg-white rounded-lg shadow p-6">
+              <h2 className="text-xl font-semibold mb-4">图标列表 ({icons.length})</h2>
+              {icons.length === 0 ? (
+                <p className="text-gray-500 text-sm text-center py-4">暂无图标,请添加图标到画布</p>
+              ) : (
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  {icons.map((icon, index) => (
+                    <div
+                      key={icon.id}
+                      onClick={() => setSelectedIconId(icon.id)}
+                      className={`p-3 border rounded-lg cursor-pointer transition-all ${
+                        selectedIconId === icon.id
+                          ? 'border-blue-500 bg-blue-50'
+                          : 'border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 flex items-center justify-center">
+                            {renderIconComponent({ ...icon, size: 24 })}
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium">{icon.name}</p>
+                            <p className="text-xs text-gray-500">{icon.size}px • {icon.source}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveIconUp(icon.id);
+                            }}
+                            disabled={index === icons.length - 1}
+                            className="p-1 hover:bg-gray-200 rounded disabled:opacity-30"
+                            title="上移"
+                          >
+                            <MoveUp size={16} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveIconDown(icon.id);
+                            }}
+                            disabled={index === 0}
+                            className="p-1 hover:bg-gray-200 rounded disabled:opacity-30"
+                            title="下移"
+                          >
+                            <MoveDown size={16} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteIcon(icon.id);
+                            }}
+                            className="p-1 hover:bg-red-100 rounded text-red-600"
+                            title="删除"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* 右侧：画布配置 */}
-          <div className="lg:col-span-1">
+          {/* 右侧：画布和图标配置 */}
+          <div className="lg:col-span-1 space-y-6">
+            {/* 选中图标的配置 */}
+            {selectedIcon && (
+              <div className="bg-white rounded-lg shadow p-6">
+                <h2 className="text-xl font-semibold mb-4">图标配置</h2>
+
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="icon-x">位置 X: {selectedIcon.x}%</Label>
+                    <input
+                      id="icon-x"
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={selectedIcon.x}
+                      onChange={(e) => updateSelectedIcon({ x: parseInt(e.target.value) })}
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="icon-y">位置 Y: {selectedIcon.y}%</Label>
+                    <input
+                      id="icon-y"
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={selectedIcon.y}
+                      onChange={(e) => updateSelectedIcon({ y: parseInt(e.target.value) })}
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="icon-size">大小: {selectedIcon.size}px</Label>
+                    <input
+                      id="icon-size"
+                      type="range"
+                      min="16"
+                      max="256"
+                      value={selectedIcon.size}
+                      onChange={(e) => updateSelectedIcon({ size: parseInt(e.target.value) })}
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="icon-rotation">旋转: {selectedIcon.rotation}°</Label>
+                    <input
+                      id="icon-rotation"
+                      type="range"
+                      min="0"
+                      max="360"
+                      value={selectedIcon.rotation}
+                      onChange={(e) => updateSelectedIcon({ rotation: parseInt(e.target.value) })}
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <Label htmlFor="icon-color">颜色</Label>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedIcon.multiColor}
+                          onChange={(e) => updateSelectedIcon({ multiColor: e.target.checked })}
+                          className="rounded"
+                        />
+                        <span className="text-sm">多色</span>
+                      </label>
+                    </div>
+                    {!selectedIcon.multiColor && (
+                      <div className="flex gap-2">
+                        <input
+                          id="icon-color"
+                          type="color"
+                          value={selectedIcon.color}
+                          onChange={(e) => updateSelectedIcon({ color: e.target.value })}
+                          className="h-10 w-20"
+                        />
+                        <Input
+                          type="text"
+                          value={selectedIcon.color}
+                          onChange={(e) => updateSelectedIcon({ color: e.target.value })}
+                          className="flex-1"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 画布配置 */}
             <div className="bg-white rounded-lg shadow p-6">
               <h2 className="text-xl font-semibold mb-4">画布配置</h2>
 
