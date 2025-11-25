@@ -48,7 +48,7 @@ const Label = ({ htmlFor, children }: { htmlFor?: string; children: React.ReactN
 export default function IconGenerator() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [_, setDragStart] = useState({ x: 0, y: 0 });
 
   const [canvasConfig, setCanvasConfig] = useState<CanvasConfig>({
     backgroundColor: '#ffffff',
@@ -394,6 +394,7 @@ export default function IconGenerator() {
                   onMouseMove={handleMouseMove}
                   onMouseUp={handleMouseUp}
                   onMouseLeave={handleMouseUp}
+                  onClick={() => setSelectedIconId(null)}
                   style={{
                     width: canvasConfig.size,
                     height: canvasConfig.size,
@@ -409,6 +410,7 @@ export default function IconGenerator() {
                     <div
                       key={icon.id}
                       onMouseDown={(e) => handleIconMouseDown(e, icon.id)}
+                      onClick={(e) => e.stopPropagation()}
                       style={{
                         position: 'absolute',
                         left: `${icon.x}%`,
