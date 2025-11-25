@@ -47,6 +47,8 @@ const Label = ({ htmlFor, children }: { htmlFor?: string; children: React.ReactN
 
 export default function IconGenerator() {
   const canvasRef = useRef<HTMLDivElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
   const [canvasConfig, setCanvasConfig] = useState<CanvasConfig>({
     backgroundColor: '#ffffff',
@@ -149,15 +151,54 @@ export default function IconGenerator() {
     ));
   };
 
+  // 处理图标拖拽
+  const handleIconMouseDown = (e: React.MouseEvent, iconId: string) => {
+    e.stopPropagation();
+    setSelectedIconId(iconId);
+    setIsDragging(true);
+    setDragStart({ x: e.clientX, y: e.clientY });
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging || !selectedIconId || !canvasRef.current) return;
+
+    const canvas = canvasRef.current;
+    const rect = canvas.getBoundingClientRect();
+
+    // 计算鼠标在画布中的位置百分比
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+
+    // 限制在画布范围内
+    const clampedX = Math.max(0, Math.min(100, x));
+    const clampedY = Math.max(0, Math.min(100, y));
+
+    updateSelectedIcon({ x: clampedX, y: clampedY });
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
   const selectedIcon = icons.find(icon => icon.id === selectedIconId);
 
   const exportToPNG = async () => {
     if (canvasRef.current) {
       try {
+        // 导出前临时清除选中状态
+        const currentSelection = selectedIconId;
+        setSelectedIconId(null);
+
+        // 等待状态更新
+        await new Promise(resolve => setTimeout(resolve, 50));
+
         const dataUrl = await toPng(canvasRef.current, {
           cacheBust: true,
           pixelRatio: 2,
         });
+
+        // 恢复选中状态
+        setSelectedIconId(currentSelection);
 
         const link = document.createElement('a');
         link.download = `logo-${Date.now()}.png`;
@@ -350,6 +391,9 @@ export default function IconGenerator() {
               <div className="flex items-center justify-center bg-gray-100 rounded-lg p-8">
                 <div
                   ref={canvasRef}
+                  onMouseMove={handleMouseMove}
+                  onMouseUp={handleMouseUp}
+                  onMouseLeave={handleMouseUp}
                   style={{
                     width: canvasConfig.size,
                     height: canvasConfig.size,
@@ -358,20 +402,22 @@ export default function IconGenerator() {
                     boxShadow: shadowStyle,
                     position: 'relative',
                     overflow: 'hidden',
+                    cursor: isDragging ? 'grabbing' : 'default',
                   }}
                 >
                   {icons.map((icon) => (
                     <div
                       key={icon.id}
-                      onClick={() => setSelectedIconId(icon.id)}
+                      onMouseDown={(e) => handleIconMouseDown(e, icon.id)}
                       style={{
                         position: 'absolute',
                         left: `${icon.x}%`,
                         top: `${icon.y}%`,
                         transform: `translate(-50%, -50%) rotate(${icon.rotation}deg)`,
-                        cursor: 'pointer',
+                        cursor: isDragging && selectedIconId === icon.id ? 'grabbing' : 'grab',
                         outline: selectedIconId === icon.id ? '2px dashed rgba(59, 130, 246, 0.5)' : 'none',
                         outlineOffset: '4px',
+                        userSelect: 'none',
                       }}
                     >
                       {renderIconComponent(icon)}
